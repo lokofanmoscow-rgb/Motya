@@ -399,26 +399,28 @@ leather[0].data.materials.append(material('Графит',(.014,.011,.014),.36))
 t = np.linspace(0,1,28)
 basis = np.column_stack(((1-t)**3,3*t*(1-t)**2,3*t*t*(1-t),t**3))
 paths = turn((basis@curves).reshape(-1,3)).reshape(len(curves),-1,3)
-for i,color in enumerate([(.53,.508,.47),(.034,.031,.029)]):
-    selected = paths[((np.arange(len(paths))%4)==0)==(i==0)]
+for i,color in enumerate([(.37,.354,.331),(.018,.017,.016)]):
+    selected = paths[(((np.arange(len(paths))%17%4)==0)&((np.arange(len(paths))%17)<13))==(i==0)]
     whisk = fibres('Усы',selected,.00215*(1-.91*t))
     whisk.data.materials.append(material('Вибриссы',color,.32))
 
 
 def eyes():
-    iris = material('Хризолит',(.14,.215,.085),.147)
+    iris = material('Хризолит',(.14,.215,.085),.19)
     for side in (-1,1):
         center = np.array([[.268*side,3.277,.934]])
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=128,ring_count=80,radius=.154)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=256,ring_count=160,radius=.154)
         eye = bpy.context.object
         eye.name = 'Глаз'
         coords = np.array([v.co[:] for v in eye.data.vertices])[:,[0,2,1]]*[1,1,-1]
         x,y,z = coords.T/.154
-        radius = np.hypot(x-.098*side,y)
-        angle = np.arctan2(y,x-.098*side)
+        u = x-.072*side
+        radius = np.hypot(u,y)
+        angle = np.arctan2(y,u)
         noise = .135*np.sin(107*angle+radius*6)+.08*np.sin(226*angle)+.09*np.sin(angle*76-radius*9)
-        rgb = (.62+noise-.32*y[:,None].ravel())[:,None]*[.283,.366,.093]
-        rgb[(z<0)|(radius>.775)|(radius<.53)] = [.004,.005,.006]
+        ring = clip((radius-.506)*24)*clip((.811-radius)*12)*clip(z*9)
+        iris_color = (.59+noise-.48*y)[:,None]*[.261,.317,.113]
+        rgb = [.005,.007,.008]+iris_color*ring[:,None]
         new = blender(turn(coords+center))
         eye.data.vertices.foreach_set('co',new.astype('f').ravel())
         eye.data.polygons.foreach_set('use_smooth',np.ones(len(eye.data.polygons),bool))
@@ -426,19 +428,24 @@ def eyes():
 
 
 eyes()
-bpy.ops.mesh.primitive_plane_add(size=1200,location=(0,0,-.015))
-bpy.context.object.name = 'Студия'
-bpy.context.object.data.materials.append(material('Песок',(.52,.406,.303),.8))
+# A continuous sweep avoids a hard horizon behind the ear tips.
+profile = [(14.,-.015),(-3.,-.015)]
+profile.extend([(-3-3*sin(a),2.985-3*cos(a)) for a in np.linspace(.035,pi/2,36)])
+profile.append((-6.,15.))
+background = np.array([[x,y,z] for z,y in profile for x in (-30,30)])
+quads = np.array([[i,i+1,i+3,i+2] for i in range(0,len(background)-2,2)])
+studio = mesh('Студия',background,quads)
+studio.data.materials.append(material('Песок',(.62,.52,.415),.86))
 scene.world = bpy.data.worlds.new('Ателье')
-scene.world.color = (.25,.265,.29)
+scene.world.color = (.48,.49,.535)
 
 
 def aim(obj, point):
     obj.rotation_euler = (Vector(point)-obj.location).to_track_quat('-Z','Y').to_euler()
 
 
-for pos,size,energy,color in [((-3,-4.5,6),4,450,(1,.91,.816)),((3.5,3,5),3,640,(.75,.85,1)),
-                              ((5,-4,4),2.6,155,(1,.95,.884))]:
+for pos,size,energy,color in [((-2.2,-4.8,6.6),3.2,470,(1,.91,.816)),((3.5,2.4,5),3.8,650,(.75,.85,1)),
+                              ((4.2,-3.5,5),1.85,98,(1,.95,.884))]:
     bpy.ops.object.light_add(type='AREA',location=pos)
     light = bpy.context.object
     light.data.energy = energy
@@ -450,7 +457,8 @@ scene.camera = bpy.context.object
 scene.camera.data.lens = 93
 aim(scene.camera,(.21,-.08,2.095))
 scene.render.engine = 'CYCLES'
-scene.cycles.samples = 96
+scene.cycles.samples = 128
+scene.cycles.sample_clamp_indirect = 2.5
 scene.cycles.use_denoising = False
 scene.render.resolution_x = scene.render.resolution_y = 1500
 scene.render.resolution_percentage = 100
